@@ -97,9 +97,16 @@ public class BossFight : MonoBehaviour
 
     void Start()
     {
-        var controller = FindObjectOfType<PlayerController>();
-        player = controller != null ? controller.transform : null;
+        PickTarget();
         StartCoroutine(FightLoop());
+    }
+
+    // Co-op: her saldırı hayatta olan oyunculardan birine gelir
+    private void PickTarget()
+    {
+        var picked = PlayerController.RandomAlive();
+        if (picked != null)
+            player = picked.transform;
     }
 
     void Update()
@@ -126,6 +133,7 @@ public class BossFight : MonoBehaviour
 
         while (boss != null && boss.IsAlive)
         {
+            PickTarget();
             if (player == null) yield break;
 
             yield return StartCoroutine(RunAttack(PickAttack()));
@@ -183,15 +191,19 @@ public class BossFight : MonoBehaviour
             TelegraphZone.Circle(center, slamRadius, telegraph);
         yield return new WaitForSeconds(telegraph);
 
-        bool hit = false;
         foreach (var center in centers)
-        {
             PressShockwaveEffect.Spawn(center, slamRadius, slamImpactColor, 0.35f);
-            if (!hit && player != null && ((Vector2)player.position - center).sqrMagnitude <= slamRadius * slamRadius)
+
+        foreach (var target in PlayerController.All)
+        {
+            if (target.Health == null) continue;
+            foreach (var center in centers)
             {
-                hit = true;
-                if (player.TryGetComponent(out PlayerHealth health))
-                    health.TakeDamage(slamDamage);
+                if (((Vector2)target.transform.position - center).sqrMagnitude <= slamRadius * slamRadius)
+                {
+                    target.Health.TakeDamage(slamDamage);
+                    break;
+                }
             }
         }
         if (slamSounds != null && slamSounds.Length > 0)
@@ -293,6 +305,7 @@ public class BossFight : MonoBehaviour
     private void SpawnMinionGroup()
     {
         var prefab = PickMinionPrefab();
+        PickTarget();
         if (prefab == null || player == null) return;
 
         GetViewBounds(out Vector2 min, out Vector2 max);

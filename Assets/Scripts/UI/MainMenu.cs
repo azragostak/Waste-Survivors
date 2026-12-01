@@ -78,6 +78,8 @@ public class MainMenu : MonoBehaviour
     private GameObject startButtonRoot;
     private GameObject settingsButtonRoot;
     private GameObject creditsButtonRoot;
+    private GameObject coopButtonRoot;
+    private TextMeshProUGUI coopButtonText;
 
     // Credits penceresi elemanları
     private GameObject creditsOverlay;
@@ -180,6 +182,7 @@ public class MainMenu : MonoBehaviour
         BuildStartButton(canvasTransform);
         BuildTopRightSettingsButton(canvasTransform);
         BuildCreditsButton(canvasTransform);
+        BuildCoopButton(canvasTransform);
         BuildSettingsModal(canvasTransform);
         BuildCreditsModal(canvasTransform);
         BuildMissionLetter(canvasTransform);
@@ -366,6 +369,7 @@ public class MainMenu : MonoBehaviour
         if (startButtonRoot != null) startButtonRoot.SetActive(visible);
         if (settingsButtonRoot != null) settingsButtonRoot.SetActive(visible);
         if (creditsButtonRoot != null) creditsButtonRoot.SetActive(visible);
+        if (coopButtonRoot != null) coopButtonRoot.SetActive(visible);
     }
 
     private void StartGame()
@@ -398,6 +402,7 @@ public class MainMenu : MonoBehaviour
         UIBuilder.SetText(closeSettingsButtonText, tr ? "KAPAT" : "CLOSE");
 
         UIBuilder.SetText(creditsButtonText, tr ? "EMEĞİ GEÇENLER" : "CREDITS");
+        RefreshCoopButtonText();
         UIBuilder.SetText(creditsTitleText, tr ? "EMEĞİ GEÇENLER" : "CREDITS");
         UIBuilder.SetText(closeCreditsButtonText, tr ? "KAPAT" : "CLOSE");
 
@@ -614,6 +619,38 @@ public class MainMenu : MonoBehaviour
     }
 
     // Ayarlar butonunun hemen altında, aynı görünümde
+    private void BuildCoopButton(Transform canvasTransform)
+    {
+        var root = UIBuilder.CreateRect(canvasTransform, "CoopButtonGroup");
+        root.anchorMin = root.anchorMax = new Vector2(1f, 1f);
+        root.pivot = new Vector2(1f, 1f);
+        root.sizeDelta = new Vector2(214f, 56f);
+        root.anchoredPosition = new Vector2(-28f, -164f);
+        coopButtonRoot = root.gameObject;
+
+        var shadow = UIBuilder.CreateImage(root, "Shadow", new Color(0f, 0f, 0f, 0.50f), raycastTarget: false);
+        PlaceCentered(shadow.rectTransform, new Vector2(0f, -4f), new Vector2(210f, 54f));
+
+        coopButtonText = CreateFramedButton(root, "CoopButton", "1 PLAYER", SettingsButtonAccent, SettingsButtonFill,
+            Vector2.zero, new Vector2(210f, 54f), 20f, ToggleCoop);
+        RefreshCoopButtonText();
+    }
+
+    private void ToggleCoop()
+    {
+        SfxPlayer.Play(generatedClickClip, volume: 0.35f, pitchVariation: 0.03f, minInterval: 0.01f);
+        CoopDirector.Enabled = !CoopDirector.Enabled;
+        RefreshCoopButtonText();
+    }
+
+    private void RefreshCoopButtonText()
+    {
+        string label = CoopDirector.Enabled
+            ? GameLanguage.Tr("2 PLAYERS", "2 OYUNCU")
+            : GameLanguage.Tr("1 PLAYER", "1 OYUNCU");
+        UIBuilder.SetText(coopButtonText, label);
+    }
+
     private void BuildCreditsButton(Transform canvasTransform)
     {
         var root = UIBuilder.CreateRect(canvasTransform, "CreditsButtonGroup");

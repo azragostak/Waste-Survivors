@@ -67,6 +67,13 @@ public class GroundCleaner : MonoBehaviour
     {
         float radius = cleanRadius * (1f + PlayerPassives.GetBonus(this, PassiveStat.CleanRadius));
         MarkCells(transform.position, radius, 0f);
+
+        // Co-op: harita kaydı tek yerden tutulsun diye diğer oyuncunun çevresini de bu temizler
+        foreach (var player in PlayerController.All)
+        {
+            if (player.transform != transform && player.IsAlive)
+                MarkCells(player.transform.position, radius, 0f);
+        }
     }
 
     // Final: center etrafında innerRadius ile radius arasındaki halkayı temizler.

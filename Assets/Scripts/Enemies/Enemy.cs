@@ -110,7 +110,7 @@ public class Enemy : MonoBehaviour, IDamageable, IHealth
     {
         if (target == null)
         {
-            var player = FindObjectOfType<PlayerController>();
+            var player = PlayerController.ClosestAlive(transform.position);
             if (player != null) target = player.transform;
         }
     }

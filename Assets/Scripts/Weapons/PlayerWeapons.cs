@@ -31,6 +31,8 @@ public class PlayerWeapons : MonoBehaviour
     // Evrimleşmiş silahların eski halleri: tekrar "yeni silah" olarak sunulmasın
     private readonly HashSet<WeaponData> evolvedFrom = new();
 
+    private bool weaponsActive = true;
+
     void Start()
     {
         if (ChoosesStartingWeapon) return;
@@ -56,6 +58,7 @@ public class PlayerWeapons : MonoBehaviour
     // Trailer boş dünya modu: silahlar görünmez ve saldırmaz, tekrar açılınca kaldığı yerden devam eder
     public void SetWeaponsActive(bool active)
     {
+        weaponsActive = active;
         foreach (var weapon in weapons)
         {
             if (weapon != null)
@@ -82,6 +85,7 @@ public class PlayerWeapons : MonoBehaviour
 
         var evolved = Instantiate(evolvedData.weaponPrefab, transform);
         evolved.Initialize(evolvedData, transform);
+        evolved.gameObject.SetActive(weaponsActive);
         weapons[index] = evolved;
         evolvedFrom.Add(weapon.Data);
         Destroy(weapon.gameObject);
@@ -117,6 +121,7 @@ public class PlayerWeapons : MonoBehaviour
 
         var weapon = Instantiate(data.weaponPrefab, transform);
         weapon.Initialize(data, transform);
+        weapon.gameObject.SetActive(weaponsActive);
         weapons.Add(weapon);
         WeaponAdded?.Invoke(weapon);
     }

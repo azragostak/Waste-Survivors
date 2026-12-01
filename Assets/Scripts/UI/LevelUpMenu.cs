@@ -7,6 +7,7 @@ using UnityEngine.EventSystems;
 // Level atlayınca oyunu durdurup 3 seçenek sunan ekran: yeni silah, yeni item ya da sahip olunanı geliştirme.
 // Oyunun başında aynı ekran başlangıç silahı seçimi için de açılır (her oyunda yeniden seçilir).
 // Kartlara tıklayarak veya 1-2-3 tuşlarıyla seçilir. Arka arkaya birden fazla level atlanırsa sırayla tekrar açılır.
+// Co-op'ta her level'da hayatta olan oyuncular sırayla kendi silah ve itemini seçer: 1. oyuncu 1-2-3, 2. oyuncu 8-9-0 ya da numpad.
 // GameHUD oluşturur.
 public class LevelUpMenu : MonoBehaviour
 {
@@ -18,6 +19,15 @@ public class LevelUpMenu : MonoBehaviour
     private static readonly Color ItemColor = new Color(0.45f, 0.72f, 1f);
     private static readonly Color HealColor = new Color(0.95f, 0.35f, 0.4f);
     private static readonly Color EvolutionColor = new Color(0.85f, 0.45f, 1f);
+
+    private static readonly Color DefaultTitleColor = new Color(1f, 0.9f, 0.4f);
+    private static readonly KeyCode[] SecondPlayerKeys = { KeyCode.Alpha8, KeyCode.Alpha9, KeyCode.Alpha0 };
+
+    private struct Turn
+    {
+        public PlayerController player;
+        public bool startWeapon;
+    }
 
     private class Option
     {
@@ -48,29 +58,26 @@ public class LevelUpMenu : MonoBehaviour
     private TMP_FontAsset font;
     private UpgradePool pool;
     private PlayerExperience experience;
+    // Sırası gelen oyuncunun envanteri
+    private PlayerController currentPlayer;
     private PlayerWeapons weapons;
     private PlayerPassives passives;
-    private PlayerHealth health;
 
     private TextMeshProUGUI titleText;
     private TextMeshProUGUI subtitleText;
 
-    private int pendingLevelUps;
-    private bool choosingStartWeapon;
+    private readonly Queue<Turn> turns = new();
     private float shownAt;
     private float timeScaleBeforePause = 1f;
 
     public bool IsOpen => panel != null && panel.activeSelf;
 
     public void Initialize(Transform canvas, TMP_FontAsset fontAsset, UpgradePool upgradePool,
-        PlayerExperience playerExperience, PlayerWeapons playerWeapons, PlayerPassives playerPassives, PlayerHealth playerHealth)
+        PlayerExperience playerExperience)
     {
         font = fontAsset;
         pool = upgradePool;
         experience = playerExperience;
-        weapons = playerWeapons;
-        passives = playerPassives;
-        health = playerHealth;
 
         EnsureEventSystem();
         Build(canvas);
@@ -86,17 +93,27 @@ public class LevelUpMenu : MonoBehaviour
             GameSession.Instance.GameOver += CloseForGood;
         }
 
-        if (weapons != null && weapons.ChoosesStartingWeapon && pool != null && pool.weapons.Exists(w => w != null))
+        var primary = PlayerController.Primary;
+        if (primary != null && primary.TryGetComponent(out PlayerWeapons primaryWeapons) && primaryWeapons.ChoosesStartingWeapon
+            && pool != null && pool.weapons.Exists(w => w != null))
         {
-            choosingStartWeapon = true;
+            EnqueueTurns(startWeapon: true);
             Show();
+        }
+    }
+
+    private void EnqueueTurns(bool startWeapon)
+    {
+        foreach (var player in PlayerController.All)
+        {
+            if (player.IsAlive)
+                turns.Enqueue(new Turn { player = player, startWeapon = startWeapon });
         }
     }
 
     private void CloseForGood()
     {
-        pendingLevelUps = 0;
-        choosingStartWeapon = false;
+        turns.Clear();
         if (!IsOpen) return;
         panel.SetActive(false);
         Time.timeScale = timeScaleBeforePause;
@@ -122,8 +139,8 @@ public class LevelUpMenu : MonoBehaviour
         // Trailer (F4): seviye artar ama ekran açılmaz, oyun durmaz
         if (GameSession.Instance != null && GameSession.Instance.SuppressLevelUps) return;
 
-        pendingLevelUps++;
-        if (!IsOpen) Show();
+        EnqueueTurns(startWeapon: false);
+        if (!IsOpen && turns.Count > 0) Show();
     }
 
     void Update()
@@ -132,7 +149,7 @@ public class LevelUpMenu : MonoBehaviour
 
         for (int i = 0; i < currentOptions.Count; i++)
         {
-            if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i))
+            if (IsChoiceKeyDown(i))
             {
                 Choose(i);
                 return;
@@ -140,24 +157,51 @@ public class LevelUpMenu : MonoBehaviour
         }
     }
 
+    // Co-op'ta iki oyuncunun tuşları ayrı: biri diğerinin yerine yanlışlıkla seçim yapamaz
+    private bool IsChoiceKeyDown(int index)
+    {
+        if (PlayerController.All.Count <= 1)
+            return Input.GetKeyDown(KeyCode.Alpha1 + index) || Input.GetKeyDown(KeyCode.Keypad1 + index);
+        if (currentPlayer == PlayerController.Primary)
+            return Input.GetKeyDown(KeyCode.Alpha1 + index);
+        return Input.GetKeyDown(SecondPlayerKeys[index]) || Input.GetKeyDown(KeyCode.Keypad1 + index);
+    }
+
     private void Show()
     {
-        if (choosingStartWeapon)
+        var turn = turns.Peek();
+        currentPlayer = turn.player;
+        weapons = currentPlayer.GetComponent<PlayerWeapons>();
+        passives = currentPlayer.GetComponent<PlayerPassives>();
+
+        bool coop = PlayerController.All.Count > 1;
+        bool isSecondPlayer = currentPlayer != PlayerController.Primary;
+        string keys = isSecondPlayer ? "8 - 9 - 0" : "1 - 2 - 3";
+
+        if (turn.startWeapon)
         {
             BuildStartWeaponOptions();
             UIBuilder.SetText(titleText, GameLanguage.Tr("CHOOSE YOUR WEAPON", "SİLAHINI SEÇ"));
             UIBuilder.SetText(subtitleText, GameLanguage.Tr(
-                "You will start with this weapon  (1 - 2 - 3)",
-                "Oyuna bu silahla başlayacaksın  (1 - 2 - 3)"));
+                $"You will start with this weapon  ({keys})",
+                $"Oyuna bu silahla başlayacaksın  ({keys})"));
         }
         else
         {
             BuildOptions();
             UIBuilder.SetText(titleText, GameLanguage.Tr("LEVEL UP!", "SEVİYE ATLADIN!"));
             UIBuilder.SetText(subtitleText, GameLanguage.Tr(
-                "Choose an upgrade  (1 - 2 - 3)",
-                "Bir geliştirme seç  (1 - 2 - 3)"));
+                $"Choose an upgrade  ({keys})",
+                $"Bir geliştirme seç  ({keys})"));
         }
+
+        // Co-op: başlıkta sıranın kimde olduğu yazar, 2. oyuncu karakteriyle aynı renkte
+        if (coop)
+            UIBuilder.SetText(titleText, isSecondPlayer
+                ? GameLanguage.Tr("PLAYER 2", "2. OYUNCU")
+                : GameLanguage.Tr("PLAYER 1", "1. OYUNCU"));
+        if (titleText != null)
+            titleText.color = coop && isSecondPlayer ? CoopDirector.SecondPlayerTint : DefaultTitleColor;
 
         for (int i = 0; i < cards.Count; i++)
         {
@@ -200,12 +244,9 @@ public class LevelUpMenu : MonoBehaviour
         if (Time.unscaledTime - shownAt < InputDelay) return;
 
         currentOptions[index].apply?.Invoke();
-        if (choosingStartWeapon)
-            choosingStartWeapon = false;
-        else
-            pendingLevelUps = Mathf.Max(0, pendingLevelUps - 1);
+        turns.Dequeue();
 
-        if (pendingLevelUps > 0)
+        if (turns.Count > 0)
         {
             Show();
             return;
@@ -366,7 +407,10 @@ public class LevelUpMenu : MonoBehaviour
                 title = GameLanguage.Tr("Fresh Air", "Temiz Hava"),
                 description = GameLanguage.Tr("Restores 30 health.", "30 can yeniler."),
                 color = HealColor,
-                apply = () => { if (health != null) health.Heal(30f); },
+                apply = () =>
+                {
+                    if (currentPlayer.Health != null) currentPlayer.Health.Heal(30f);
+                },
             });
         }
     }
@@ -383,7 +427,7 @@ public class LevelUpMenu : MonoBehaviour
         if (title != null)
         {
             title.text = "LEVEL UP!";
-            title.color = new Color(1f, 0.9f, 0.4f);
+            title.color = DefaultTitleColor;
             PlaceCentered(title.rectTransform, new Vector2(0f, 340f), new Vector2(900f, 90f));
         }
 

@@ -64,7 +64,6 @@ public class SeedProjectile : MonoBehaviour
     private float ricochetRange;
     private float lifeSteal;
     private float lifeStealPerSecond;
-    private static PlayerHealth player;
     private readonly HashSet<Enemy> alreadyHit = new();
     private readonly List<Enemy> nearby = new();
 
@@ -73,7 +72,6 @@ public class SeedProjectile : MonoBehaviour
     {
         pools.Clear();
         targeted.Clear();
-        player = null;
     }
 
     public static bool IsTargeted(Enemy enemy) =>
@@ -213,10 +211,9 @@ public class SeedProjectile : MonoBehaviour
 
     private void StealLife(float amount)
     {
-        if (player == null)
-            player = FindObjectOfType<PlayerHealth>();
-        if (player != null)
-            player.LifeSteal(amount, lifeStealPerSecond);
+        var closest = PlayerController.ClosestAlive(transform.position);
+        if (closest != null && closest.Health != null)
+            closest.Health.LifeSteal(amount, lifeStealPerSecond);
     }
 
     // Daha önce vurulmamış ve başka mermi yönelmemiş en yakın düşmana dön

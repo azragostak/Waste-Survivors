@@ -29,11 +29,13 @@ public class RestorationFinale : MonoBehaviour
 
     private IEnumerator Start()
     {
-        var player = FindObjectOfType<PlayerController>();
-        Vector2 center = player != null ? (Vector2)player.transform.position : Vector2.zero;
+        Vector2 center = PlayerController.FocusPoint;
 
-        if (player != null && player.TryGetComponent(out PlayerHealth health))
-            health.IsInvulnerable = true;
+        foreach (var player in PlayerController.All)
+        {
+            if (player.Health != null)
+                player.Health.IsInvulnerable = true;
+        }
 
         var rain = FindObjectOfType<AcidRain>();
         if (rain != null)
@@ -57,7 +59,7 @@ public class RestorationFinale : MonoBehaviour
         if (cleaner != null)
             cleaner.enabled = false;
 
-        yield return SpreadSeeds(player != null ? (Vector2)player.transform.position : center);
+        yield return SpreadSeeds(PlayerController.FocusPoint);
         yield return new WaitForSeconds(0.8f);
 
         ShowVictory();
@@ -225,11 +227,11 @@ public class RestorationFinale : MonoBehaviour
     private static void ShowVictory()
     {
         var session = GameSession.Instance;
-        var experience = FindObjectOfType<PlayerExperience>();
+        var primary = PlayerController.Primary;
         var cleaner = FindObjectOfType<GroundCleaner>();
 
         string timeStr = GameSession.FormatTime(session != null ? session.Elapsed : 0f);
-        int level = experience != null ? experience.Level : 1;
+        int level = primary != null && primary.Experience != null ? primary.Experience.Level : 1;
         int kills = session != null ? session.Kills : 0;
         int tiles = cleaner != null ? cleaner.CleanedTiles : 0;
         string stats = GameLanguage.IsTurkish

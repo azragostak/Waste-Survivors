@@ -41,10 +41,16 @@ public class GameHUD : MonoBehaviour
         public TextMeshProUGUI level;
     }
 
+    // Bir oyuncunun silah ve item satırları
+    private class PlayerPanel
+    {
+        public PlayerWeapons weapons;
+        public PlayerPassives passives;
+        public readonly List<Slot> weaponSlots = new();
+        public readonly List<Slot> passiveSlots = new();
+    }
+
     private PlayerExperience experience;
-    private PlayerWeapons weapons;
-    private PlayerPassives passives;
-    private PlayerHealth playerHealth;
     private TMP_FontAsset font;
 
     private RectTransform xpFill;
@@ -66,8 +72,7 @@ public class GameHUD : MonoBehaviour
     private TextMeshProUGUI bossName;
     private Enemy bossTarget;
     private int shownSecond = -1;
-    private readonly List<Slot> weaponSlots = new();
-    private readonly List<Slot> passiveSlots = new();
+    private readonly List<PlayerPanel> panels = new();
 
     void OnEnable()
     {
@@ -103,16 +108,16 @@ public class GameHUD : MonoBehaviour
         if (upgradePool == null)
             Debug.LogWarning("GameHUD: UpgradePool bulunamadı, level-up ekranında seçenek çıkmayacak.", this);
 
-        var player = FindObjectOfType<PlayerController>();
+        var player = PlayerController.Primary;
         if (player != null)
-        {
             experience = player.GetComponent<PlayerExperience>();
-            weapons = player.GetComponent<PlayerWeapons>();
-            playerHealth = player.GetComponent<PlayerHealth>();
 
+        foreach (var controller in PlayerController.All)
+        {
             // Item sistemi her oyunda olmalı; Player'a elle eklenmemişse ekle
-            if (!player.TryGetComponent(out passives))
-                passives = player.gameObject.AddComponent<PlayerPassives>();
+            if (!controller.TryGetComponent(out PlayerPassives passives))
+                passives = controller.gameObject.AddComponent<PlayerPassives>();
+            panels.Add(new PlayerPanel { weapons = controller.GetComponent<PlayerWeapons>(), passives = passives });
         }
 
         var canvas = CreateCanvas();
@@ -129,24 +134,26 @@ public class GameHUD : MonoBehaviour
             RefreshExperience();
         }
 
-        if (weapons != null)
+        foreach (var panel in panels)
         {
-            weapons.WeaponAdded += _ => RefreshWeapons();
-            weapons.WeaponLeveledUp += _ => RefreshWeapons();
-            weapons.WeaponEvolved += _ => RefreshWeapons();
+            if (panel.weapons != null)
+            {
+                panel.weapons.WeaponAdded += _ => RefreshWeapons();
+                panel.weapons.WeaponLeveledUp += _ => RefreshWeapons();
+                panel.weapons.WeaponEvolved += _ => RefreshWeapons();
+            }
+            panel.passives.ItemAdded += _ => RefreshPassives();
+            panel.passives.ItemLeveledUp += _ => RefreshPassives();
         }
         RefreshWeapons();
-
-        if (passives != null)
-        {
-            passives.ItemAdded += _ => RefreshPassives();
-            passives.ItemLeveledUp += _ => RefreshPassives();
-        }
         RefreshPassives();
 
-        if (playerHealth != null)
-            WorldHealthBar.Attach(playerHealth, playerHealth, playerHealthColor,
-                playerBarSize.x, playerBarSize.y, false, healthBarSortingOrder + 2);
+        foreach (var controller in PlayerController.All)
+        {
+            if (controller.Health != null)
+                WorldHealthBar.Attach(controller.Health, controller.Health, playerHealthColor,
+                    playerBarSize.x, playerBarSize.y, false, healthBarSortingOrder + 2);
+        }
 
         // HUD'dan önce doğmuş düşmanlar
         foreach (var enemy in Enemy.Active)
@@ -157,7 +164,7 @@ public class GameHUD : MonoBehaviour
 
         // En son kurulsun ki HUD'un üstünde çizilsin
         var levelUpMenu = gameObject.AddComponent<LevelUpMenu>();
-        levelUpMenu.Initialize(canvas, font, upgradePool, experience, weapons, passives, playerHealth);
+        levelUpMenu.Initialize(canvas, font, upgradePool, experience);
 
         var pauseMenu = GetComponent<PauseMenu>();
         if (pauseMenu == null)
@@ -186,27 +193,33 @@ public class GameHUD : MonoBehaviour
 
     private void RefreshWeapons()
     {
-        for (int i = 0; i < weaponSlots.Count; i++)
+        foreach (var panel in panels)
         {
-            var weapon = weapons != null && i < weapons.Weapons.Count ? weapons.Weapons[i] : null;
-            if (weapon == null)
-                ShowSlot(weaponSlots[i], null, "", "");
-            else
-                ShowSlot(weaponSlots[i], UIBuilder.GetWeaponIcon(weapon.Data), GameLanguage.WeaponName(weapon.Data),
-                    weapon.IsMaxLevel ? GameLanguage.Tr("MAX", "MAKS") : weapon.Level.ToString());
+            for (int i = 0; i < panel.weaponSlots.Count; i++)
+            {
+                var weapon = panel.weapons != null && i < panel.weapons.Weapons.Count ? panel.weapons.Weapons[i] : null;
+                if (weapon == null)
+                    ShowSlot(panel.weaponSlots[i], null, "", "");
+                else
+                    ShowSlot(panel.weaponSlots[i], UIBuilder.GetWeaponIcon(weapon.Data), GameLanguage.WeaponName(weapon.Data),
+                        weapon.IsMaxLevel ? GameLanguage.Tr("MAX", "MAKS") : weapon.Level.ToString());
+            }
         }
     }
 
     private void RefreshPassives()
     {
-        for (int i = 0; i < passiveSlots.Count; i++)
+        foreach (var panel in panels)
         {
-            var item = passives != null && i < passives.Items.Count ? passives.Items[i] : null;
-            if (item == null)
-                ShowSlot(passiveSlots[i], null, "", "");
-            else
-                ShowSlot(passiveSlots[i], item.Data.icon, GameLanguage.ItemName(item.Data),
-                    item.IsMaxLevel ? GameLanguage.Tr("MAX", "MAKS") : item.Level.ToString());
+            for (int i = 0; i < panel.passiveSlots.Count; i++)
+            {
+                var item = panel.passives != null && i < panel.passives.Items.Count ? panel.passives.Items[i] : null;
+                if (item == null)
+                    ShowSlot(panel.passiveSlots[i], null, "", "");
+                else
+                    ShowSlot(panel.passiveSlots[i], item.Data.icon, GameLanguage.ItemName(item.Data),
+                        item.IsMaxLevel ? GameLanguage.Tr("MAX", "MAKS") : item.Level.ToString());
+            }
         }
     }
 
@@ -338,16 +351,37 @@ public class GameHUD : MonoBehaviour
     // Sol üstte, XP barının altında: üst sıra silahlar, alt sıra pasif itemler
     private void CreateSlots(Transform canvas)
     {
-        var root = UIBuilder.CreateRect(canvas, "Slots");
-        UIBuilder.TopLeft(root, new Vector2(12f, xpBarHeight + 10f), Vector2.zero);
+        // Co-op: 2. oyuncunun satırları 1. oyuncununkilerin altında
+        const float rowsPerPanel = 2f;
+        const float panelGap = 12f;
+        float panelHeight = rowsPerPanel * (slotSize + slotSpacing) + panelGap;
 
-        int weaponCount = weapons != null ? weapons.MaxWeapons : 0;
-        for (int i = 0; i < weaponCount; i++)
-            weaponSlots.Add(CreateSlot(root, $"Weapon{i + 1}", i, 0, weaponSlotBorder));
+        for (int p = 0; p < panels.Count; p++)
+        {
+            var panel = panels[p];
+            var root = UIBuilder.CreateRect(canvas, $"Slots{p + 1}");
+            UIBuilder.TopLeft(root, new Vector2(12f, xpBarHeight + 10f + p * panelHeight), Vector2.zero);
 
-        int passiveCount = passives != null ? passives.MaxItems : 0;
-        for (int i = 0; i < passiveCount; i++)
-            passiveSlots.Add(CreateSlot(root, $"Passive{i + 1}", i, 1, passiveSlotBorder));
+            int weaponCount = panel.weapons != null ? panel.weapons.MaxWeapons : 0;
+            for (int i = 0; i < weaponCount; i++)
+                panel.weaponSlots.Add(CreateSlot(root, $"Weapon{i + 1}", i, 0, weaponSlotBorder));
+
+            int passiveCount = panel.passives != null ? panel.passives.MaxItems : 0;
+            for (int i = 0; i < passiveCount; i++)
+                panel.passiveSlots.Add(CreateSlot(root, $"Passive{i + 1}", i, 1, passiveSlotBorder));
+
+            if (panels.Count > 1)
+                CreatePanelLabel(root, $"P{p + 1}", Mathf.Max(weaponCount, passiveCount), p == 0 ? Color.white : CoopDirector.SecondPlayerTint);
+        }
+    }
+
+    private void CreatePanelLabel(Transform parent, string label, int column, Color color)
+    {
+        var text = UIBuilder.CreateText(parent, "PlayerLabel", font, 24f, TextAlignmentOptions.MidlineLeft);
+        if (text == null) return;
+        UIBuilder.TopLeft(text.rectTransform, new Vector2(column * (slotSize + slotSpacing) + 2f, 0f), new Vector2(slotSize, slotSize));
+        text.text = label;
+        text.color = color;
     }
 
     private Slot CreateSlot(Transform parent, string name, int column, int row, Color borderColor)

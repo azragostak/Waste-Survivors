@@ -47,6 +47,14 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealth
             baseColor = spriteRenderer.color;
     }
 
+    // Vurulma yanıp sönmesi de bu renge döner
+    public void SetTint(Color tint)
+    {
+        baseColor = tint;
+        if (spriteRenderer != null)
+            spriteRenderer.color = tint;
+    }
+
     void Update()
     {
         UpdateRegen();

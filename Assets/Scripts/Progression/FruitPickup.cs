@@ -18,7 +18,6 @@ public class FruitPickup : MonoBehaviour
     private static readonly Queue<FruitPickup> activeRing = new();
     private static readonly Stack<FruitPickup> inactivePool = new();
     private static Sprite cachedShadowSprite;
-    private static PlayerHealth cachedPlayerHealth;
 
     private SpriteRenderer spriteRenderer;
     private Transform shadowTransform;
@@ -40,7 +39,6 @@ public class FruitPickup : MonoBehaviour
     {
         activeRing.Clear();
         inactivePool.Clear();
-        cachedPlayerHealth = null;
     }
 
     public static void Spawn(Vector2 origin, Sprite sprite, float heal, float baseScale, AudioClip sound = null)
@@ -219,11 +217,10 @@ public class FruitPickup : MonoBehaviour
         inactivePool.Push(this);
     }
 
-    private static PlayerHealth GetPlayerHealth()
+    private PlayerHealth GetPlayerHealth()
     {
-        if (cachedPlayerHealth == null)
-            cachedPlayerHealth = FindObjectOfType<PlayerHealth>();
-        return cachedPlayerHealth;
+        var closest = PlayerController.ClosestAlive(transform.position);
+        return closest != null ? closest.Health : null;
     }
 
     private static Sprite GetOrCreateShadowSprite()

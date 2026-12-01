@@ -36,8 +36,18 @@ public class PlayerExperience : MonoBehaviour
     // Parametre: yeni seviye. Level-up seçim ekranı buna bağlanacak.
     public event Action<int> LeveledUp;
 
+    private PlayerExperience sharedPool;
+    private PlayerHealth health;
+
+    void Awake() => health = GetComponent<PlayerHealth>();
+
+    // Co-op: bu oyuncunun topladığı XP diğerinin havuzuna gider
+    public void ShareWith(PlayerExperience pool) => sharedPool = pool;
+
     void Update()
     {
+        if (health != null && !health.IsAlive) return;
+
         float radius = pickupRadius * (1f + PlayerPassives.GetBonus(this, PassiveStat.PickupRadius));
         float radiusSqr = radius * radius;
         Vector2 position = transform.position;
@@ -52,6 +62,12 @@ public class PlayerExperience : MonoBehaviour
     public void AddExperience(int amount)
     {
         if (amount <= 0) return;
+
+        if (sharedPool != null)
+        {
+            sharedPool.AddExperience(amount);
+            return;
+        }
 
         Experience += amount;
 

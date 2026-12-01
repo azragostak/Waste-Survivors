@@ -7,8 +7,6 @@ public class BossProjectile : MonoBehaviour
     private const int SortingOrder = 5; // karakterlerin üstünde, can barlarının altında
     private const float PlayerRadius = 0.3f;
 
-    private static PlayerHealth player;
-    private static Collider2D playerCollider;
 
     private Vector2 velocity;
     private float damage;
@@ -53,19 +51,17 @@ public class BossProjectile : MonoBehaviour
         transform.position += (Vector3)(velocity * dt);
         transform.Rotate(0f, 0f, spin * dt);
 
-        if (player == null)
-        {
-            player = FindObjectOfType<PlayerHealth>();
-            playerCollider = player != null ? player.GetComponent<Collider2D>() : null;
-        }
-        if (player == null || !player.IsAlive) return;
-
-        Vector2 playerCenter = playerCollider != null ? (Vector2)playerCollider.bounds.center : (Vector2)player.transform.position;
         float reach = hitRadius + PlayerRadius;
-        if (((Vector2)transform.position - playerCenter).sqrMagnitude <= reach * reach)
+        foreach (var player in PlayerController.All)
         {
-            player.TakeDamage(damage);
-            Destroy(gameObject);
+            if (!player.IsAlive || player.Health == null) continue;
+
+            if (((Vector2)transform.position - player.Center).sqrMagnitude <= reach * reach)
+            {
+                player.Health.TakeDamage(damage);
+                Destroy(gameObject);
+                return;
+            }
         }
     }
 }

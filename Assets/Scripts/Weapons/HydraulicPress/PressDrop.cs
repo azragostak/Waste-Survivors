@@ -43,7 +43,6 @@ public class PressDrop : MonoBehaviour
     private float magnetDuration;
     private float magnetPullRate;
     private bool collectKillExperience;
-    private static PlayerExperience playerExperience;
     private LineRenderer magnetRing;
     private static Material magnetRingMaterial;
 
@@ -177,10 +176,9 @@ public class PressDrop : MonoBehaviour
     private static void AttractDrop(RecyclePickup drop)
     {
         if (drop == null) return;
-        if (playerExperience == null)
-            playerExperience = FindObjectOfType<PlayerExperience>();
-        if (playerExperience != null)
-            drop.Attract(playerExperience);
+        var closest = PlayerController.ClosestAlive(drop.transform.position);
+        if (closest != null && closest.Experience != null)
+            drop.Attract(closest.Experience);
     }
 
     private void PullEnemies()

@@ -66,6 +66,9 @@ public class GameSession : MonoBehaviour
         Instance = this;
         Time.timeScale = 1f;
 
+        if (CoopDirector.Enabled)
+            gameObject.AddComponent<CoopDirector>();
+
         // Önceki oyunun finalinden outro çalıyorsa listeye dön
         if (MusicPlayer.Instance != null)
             MusicPlayer.Instance.OnRunStarted();
@@ -82,9 +85,20 @@ public class GameSession : MonoBehaviour
 
     void Start()
     {
-        var health = FindObjectOfType<PlayerHealth>();
-        if (health != null)
-            health.Died += TriggerGameOver;
+        foreach (var player in PlayerController.All)
+        {
+            if (player.Health != null)
+                player.Health.Died += () => OnPlayerDied(player);
+        }
+    }
+
+    // Co-op'ta hayatta oyuncu kaldıkça oyun sürer
+    private void OnPlayerDied(PlayerController player)
+    {
+        if (PlayerController.ClosestAlive(player.transform.position) != null)
+            player.SetDowned();
+        else
+            TriggerGameOver();
     }
 
     void Update()
@@ -125,11 +139,11 @@ public class GameSession : MonoBehaviour
             }
             else if (Input.GetKeyDown(KeyCode.F3))
             {
-                var health = FindObjectOfType<PlayerHealth>();
-                if (health != null)
+                foreach (var player in PlayerController.All)
                 {
-                    health.IsInvulnerable = !health.IsInvulnerable;
-                    Debug.Log($"Ölümsüzlük: {(health.IsInvulnerable ? "açık" : "kapalı")}");
+                    if (player.Health == null) continue;
+                    player.Health.IsInvulnerable = !player.Health.IsInvulnerable;
+                    Debug.Log($"Ölümsüzlük: {(player.Health.IsInvulnerable ? "açık" : "kapalı")}");
                 }
             }
         }
@@ -153,9 +167,11 @@ public class GameSession : MonoBehaviour
             }
         }
 
-        var weapons = FindObjectOfType<PlayerWeapons>();
-        if (weapons != null)
-            weapons.SetWeaponsActive(!IsPeaceful);
+        foreach (var player in PlayerController.All)
+        {
+            if (player.TryGetComponent(out PlayerWeapons weapons))
+                weapons.SetWeaponsActive(!IsPeaceful);
+        }
 
         Debug.Log($"Boş dünya: {(IsPeaceful ? "açık (düşman yok, silahlar gizli, süre durdu)" : "kapalı")}");
     }
@@ -163,9 +179,11 @@ public class GameSession : MonoBehaviour
     private void DebugPrepareEvolution()
     {
         var pool = Resources.Load<UpgradePool>(UpgradePool.ResourcePath);
-        var weapons = FindObjectOfType<PlayerWeapons>();
-        var passives = FindObjectOfType<PlayerPassives>();
-        var experience = FindObjectOfType<PlayerExperience>();
+        var primary = PlayerController.Primary;
+        if (primary == null) return;
+        var weapons = primary.GetComponent<PlayerWeapons>();
+        var passives = primary.GetComponent<PlayerPassives>();
+        var experience = primary.Experience;
         if (pool == null || weapons == null || experience == null) return;
 
         // Önce elde olan silahlar (sıradaki F7 bir sonrakini dener), yoksa havuzdakiler
@@ -237,8 +255,8 @@ public class GameSession : MonoBehaviour
         GameOver?.Invoke();
         Time.timeScale = 0f;
 
-        var experience = FindObjectOfType<PlayerExperience>();
-        int level = experience != null ? experience.Level : 1;
+        var primary = PlayerController.Primary;
+        int level = primary != null && primary.Experience != null ? primary.Experience.Level : 1;
         string stats = GameLanguage.IsTurkish
             ? $"Süre {FormatTime(Elapsed)}     Seviye {level}     Temizlenen kirlilik {Kills}"
             : $"Time {FormatTime(Elapsed)}     Level {level}     Enemies defeated {Kills}";

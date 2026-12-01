@@ -25,7 +25,6 @@ public class EnemySpawner : MonoBehaviour
     private const float MaxSpawnBudget = 3f;
 
     private Camera cam;
-    private PlayerController playerController;
     private int currentPhase = -1;
     private float spawnBudget;
     private float swarmTimer;
@@ -35,12 +34,20 @@ public class EnemySpawner : MonoBehaviour
 
     private float Elapsed => GameSession.Instance != null ? GameSession.Instance.Elapsed : Time.timeSinceLevelLoad;
 
+    // Tek oyuncuda oyuncunun kendisi, co-op'ta iki oyuncunun ortası
+    private Vector2 Center => PlayerController.All.Count > 1 ? PlayerController.FocusPoint : (Vector2)player.position;
+
+    private Transform TargetFor(Vector2 position)
+    {
+        var closest = PlayerController.ClosestAlive(position);
+        return closest != null ? closest.transform : player;
+    }
+
     void Start()
     {
         cam = Camera.main;
-        playerController = FindObjectOfType<PlayerController>();
-        if (player == null && playerController != null)
-            player = playerController.transform;
+        if (player == null && PlayerController.Primary != null)
+            player = PlayerController.Primary.transform;
 
         if (timeline == null)
             timeline = Resources.Load<DifficultyTimeline>(DifficultyTimeline.ResourcePath);
@@ -121,7 +128,7 @@ public class EnemySpawner : MonoBehaviour
             {
                 float angle = i * Mathf.PI * 2f / ring.count;
                 Vector2 offset = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
-                Spawn(ring.prefab, (Vector2)player.position + offset, healthScale, damageScale);
+                Spawn(ring.prefab, Center + offset, healthScale, damageScale);
             }
         }
     }
@@ -140,7 +147,7 @@ public class EnemySpawner : MonoBehaviour
 
         // Oyuncunun yürüdüğü yönden, ekranın hemen dışından gelsin
         var boss = Instantiate(timeline.boss, GetSpawnPosition(aheadOfPlayer: true), Quaternion.identity);
-        boss.SetTarget(player);
+        boss.SetTarget(TargetFor(boss.transform.position));
     }
 
     private void RelocateStragglers()
@@ -151,7 +158,7 @@ public class EnemySpawner : MonoBehaviour
 
         float limit = GetSpawnRadius() * relocateDistanceFactor;
         float limitSqr = limit * limit;
-        Vector2 playerPos = player.position;
+        Vector2 playerPos = Center;
 
         foreach (var enemy in Enemy.Active)
         {
@@ -170,7 +177,7 @@ public class EnemySpawner : MonoBehaviour
         if (prefab == null) return;
 
         var enemy = Instantiate(prefab, position, Quaternion.identity);
-        enemy.SetTarget(player);
+        enemy.SetTarget(TargetFor(position));
         enemy.ApplyDifficulty(healthScale, damageScale);
     }
 
@@ -207,10 +214,11 @@ public class EnemySpawner : MonoBehaviour
     private Vector2 GetSpawnPosition(bool aheadOfPlayer = false)
     {
         float angle;
-        if (aheadOfPlayer && playerController != null)
+        var mover = aheadOfPlayer ? PlayerController.RandomAlive() : null;
+        if (mover != null)
         {
             // Oyuncunun yürüdüğü yönün ±70 derecesine
-            Vector2 dir = playerController.LastMoveDirection;
+            Vector2 dir = mover.LastMoveDirection;
             angle = Mathf.Atan2(dir.y, dir.x) + Random.Range(-70f, 70f) * Mathf.Deg2Rad;
         }
         else
@@ -218,6 +226,6 @@ public class EnemySpawner : MonoBehaviour
             angle = Random.value * Mathf.PI * 2f;
         }
 
-        return (Vector2)player.position + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * GetSpawnRadius();
+        return Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * GetSpawnRadius();
     }
 }
